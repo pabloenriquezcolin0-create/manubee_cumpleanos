@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Manubee: The Birthday Sprint 2026</title>
+    <style>
+        :root { --red: #ff0044; --blue: #00d4ff; --gold: #ffca28; --field: #1b5e20; }
+        * { box-sizing: border-box; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+        body, html { margin: 0; padding: 0; height: 100vh; overflow: hidden; background: #000; font-family: 'Arial Black', sans-serif; color: #fff; }
+
+        /* Capas de Interfaz con Prioridad Máxima */
+        .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 99999; background: radial-gradient(circle, #1a1a1a 0%, #000 100%); padding: 30px; text-align: center; transition: 0.5s; }
+        .hidden { display: none !important; pointer-events: none; }
+
+        .glitch { font-size: 2.2rem; text-transform: uppercase; text-shadow: 3px 0 var(--blue), -3px 0 var(--red); animation: g-fx 0.3s infinite alternate; }
+        @keyframes g-fx { 0% { transform: translate(2px, 0); } 100% { transform: translate(-2px, 1px); } }
+
+        .login-box { width: 100%; max-width: 350px; position: relative; z-index: 100001; }
+        input { width: 100%; background: #111; border: 2px solid var(--blue); color: #fff; padding: 18px; margin: 10px 0; border-radius: 12px; text-align: center; font-size: 1.1rem; outline: none; pointer-events: auto; }
+        
+        .btn-core { width: 100%; background: var(--red); color: #fff; border: none; padding: 22px; border-radius: 50px; font-weight: 900; font-size: 1.3rem; margin-top: 20px; cursor: pointer; box-shadow: 0 0 30px var(--red); text-transform: uppercase; transform: skew(-5deg); transition: 0.2s; pointer-events: auto; }
+        .btn-core:active { transform: scale(0.95) skew(-5deg); }
+
+        #hud { position: fixed; top: 0; width: 100%; padding: 20px; display: flex; justify-content: space-between; z-index: 5000; pointer-events: none; opacity: 0; }
+        .stat { background: rgba(0,0,0,0.85); border: 2px solid var(--gold); padding: 10px 15px; border-radius: 12px; color: var(--gold); font-size: 0.75rem; font-weight: bold; }
+
+        /* El Canvas inicia sin capturar toques para no bloquear los botones */
+        canvas { display: block; filter: saturate(1.2) contrast(1.1); pointer-events: none; position: absolute; top: 0; left: 0; }
+    </style>
+</head>
+<body>
+
+    <!-- PANTALLA 1: DRAFT -->
+    <div id="scr-auth" class="screen">
+        <div class="glitch">DRAFT 2026</div>
+        <p style="color: var(--blue); font-size: 0.7rem; letter-spacing: 2px; margin-bottom: 20px;">NAUCALPAN ➔ CDMX</p>
+        <div class="login-box">
+            <input type="text" id="nameIn" placeholder="NOMBRE DE LA MVP">
+            <input type="text" id="dateIn" placeholder="FECHA DE CUMPLEAÑOS (DD/MM)">
+            <button class="btn-core" id="btn-login">FIRMAR CONTRATO</button>
+        </div>
+        <p style="font-size: 0.5rem; color: #444; margin-top: 30px;">By Pablo Enriquez</p>
+    </div>
+
+    <!-- PANTALLA 2: PAUSA -->
+    <div id="scr-pause" class="screen hidden">
+        <h1 style="color: var(--gold); font-size: 2rem; font-style: italic;">¡DRILL COMPLETADO!</h1>
+        <div style="width: 80%; height: 3px; background: var(--red); margin: 25px 0;"></div>
+        <h2 class="glitch" style="font-size: 1.5rem;">¿LISTA PARA EL RETO FINAL?</h2>
+        <p style="font-size: 0.8rem; color: #ccc;">Cruza el campo para llegar a tu cumpleaños.</p>
+        <button class="btn-core" id="btn-sprint" style="background: var(--gold); color: #000; box-shadow: 0 0 30px var(--gold);">¡KICKOFF FINAL!</button>
+    </div>
+
+    <!-- PANTALLA 3: VICTORIA -->
+    <div id="scr-win" class="screen hidden">
+        <div style="border: 4px solid var(--gold); padding: 30px; border-radius: 25px; background: #080808; box-shadow: 0 0 50px var(--gold);">
+            <h1 style="color: var(--gold); font-size: 2.3rem; font-style: italic;">TOUCHDOWN!</h1>
+            <p><strong>AMOR, ALIAS: MI OSITA POLAR 🐻‍❄️</strong></p>
+            <p style="font-size: 0.75rem; line-height: 1.5; color: #aaa;">
+                Pablo estara ocupado en Proyectos Majiza 😭,<br>
+                pero no queria que olvidaras lo mucho que te ama ❤️.
+            </p>
+            <div style="background: var(--red); padding: 15px; border-radius: 12px; margin-top: 20px; font-weight: bold; border: 1px dashed white;">
+                ITEM: Un novio algo tonto +1000 de xp en amor! 💕<br>
+                ENTREGA DE DETALLE: Este viernes 8 de mayo 🥰
+            </div>
+            <h2 style="color: var(--blue); margin-top: 20px;">¡Te amo corazon! Gracias por todo</h2>
+        </div>
+    </div>
+
+    <div id="hud">
+        <div class="stat" id="h-level">DRILL: INTERCEPCIÓN</div>
+        <div class="stat" id="h-sub">BALONES: 0/10 🏈</div>
+    </div>
+
+    <canvas id="stage"></canvas>
+
+<script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+
+    window.engine = {
+        state: 'AUTH', score: 0, yards: 400, hp: 100, scrollY: 0, 
+        speed: 4.25,
+        qb: { x: 0, y: 0, w: 60, h: 60, lerpX: 0 },
+        entities: [], fx: [],
+
+        validate: function() {
+            const n = document.getElementById('nameIn').value.toLowerCase().trim();
+            const d = document.getElementById('dateIn').value.trim();
+            // Basado en tus ajustes: manubee y 06/05
+            if(n.includes("manubee") && d === "06/05") {
+                document.getElementById('scr-auth').classList.add('hidden');
+                document.getElementById('hud').style.opacity = '1';
+                canvas.style.pointerEvents = 'auto'; // Activa toques en el juego
+                this.state = 'LEVEL1';
+                this.init();
+            } else { alert("ACCESO DENEGADO: Datos MVP incorrectos."); }
+        },
+
+        init: function() {
+            canvas.width = window.innerWidth; 
+            canvas.height = window.innerHeight;
+            this.qb.x = canvas.width / 2;
+            this.qb.y = canvas.height - 180;
+            this.qb.lerpX = this.qb.x;
+            this.setupControls();
+            this.gameLoop();
+        },
+
+        setupControls: function() {
+            const self = this;
+            const update = (x, y) => {
+                if(self.state === 'LEVEL1') {
+                    self.entities.forEach((it, i) => {
+                        const dist = Math.sqrt((x - it.x)**2 + (y - it.y)**2);
+                        if(dist < 80) {
+                            self.score++; 
+                            self.emitFX(it.x, it.y, '#ffca28');
+                            self.entities.splice(i, 1);
+                            document.getElementById('h-sub').innerText = `BALONES: ${self.score}/10 🏈`;
+                        }
+                    });
+                }
+                self.qb.lerpX = x - self.qb.w / 2;
+            };
+            window.addEventListener('touchstart', (e) => update(e.touches[0].clientX, e.touches[0].clientY));
+            window.addEventListener('mousedown', (e) => update(e.clientX, e.clientY));
+        },
+
+        emitFX: function(x, y, c) {
+            for(let i=0; i<12; i++) this.fx.push({x, y, vx:(Math.random()-0.5)*10, vy:(Math.random()-0.5)*10, life:1, c});
+        },
+
+        startSprint: function() {
+            document.getElementById('scr-pause').classList.add('hidden');
+            document.getElementById('hud').style.opacity = '1';
+            canvas.style.pointerEvents = 'auto';
+            this.state = 'LEVEL2'; 
+            this.entities = [];
+            document.getElementById('h-level').innerText = "CAMINO AL CUMPLE";
+        },
+
+        draw: function() {
+            ctx.fillStyle = "#1b5e20"; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if(this.state === 'LEVEL2') {
+                this.scrollY += this.speed; if(this.scrollY >= 100) this.scrollY = 0;
+                ctx.strokeStyle = "rgba(255,255,255,0.3)";
+                for(let i=-100; i<canvas.height+100; i+=100) {
+                    ctx.beginPath(); ctx.moveTo(0, i+this.scrollY); ctx.lineTo(canvas.width, i+this.scrollY); ctx.stroke();
+                }
+                this.qb.x += (this.qb.lerpX - this.qb.x) * 0.15;
+                ctx.font = "65px Arial"; ctx.textAlign = "center";
+                ctx.fillText("🏈", this.qb.x + 30, this.qb.y + 30);
+            }
+
+            if(Math.random() < 0.035 && this.entities.length < 6) {
+                const isL1 = (this.state === 'LEVEL1');
+                this.entities.push({
+                    x: Math.random()*(canvas.width-60) + 30,
+                    y: isL1 ? Math.random()*(canvas.height-300) + 100 : -100,
+                    life: 1.8,
+                    s: isL1 ? 0 : this.speed + 2.5,
+                    t: isL1 ? '🏈' : '🏃'
+                });
+            }
+
+            this.entities.forEach((it, i) => {
+                it.y += it.s;
+                ctx.font = "55px Arial";
+                ctx.fillText(it.t, it.x, it.y);
+
+                if(this.state === 'LEVEL1') {
+                    it.life -= 0.01;
+                    if(it.life <= 0) this.entities.splice(i, 1);
+                }
+
+                if(this.state === 'LEVEL2') {
+                    const dx = (this.qb.x + 30) - it.x;
+                    const dy = (this.qb.y + 30) - it.y;
+                    if(Math.sqrt(dx*dx + dy*dy) < 45) {
+                        this.hp -= 10; this.emitFX(it.x, it.y, '#ff0044');
+                        this.entities.splice(i, 1);
+                        document.getElementById('h-sub').innerText = `ESCUDO: ${this.hp}% ⚡`;
+                        if(this.hp <= 0) location.reload();
+                    }
+                    if(it.y > canvas.height + 100) this.entities.splice(i, 1);
+                }
+            });
+
+            this.fx.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+                ctx.fillStyle = p.c; ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 5, 5);
+                if(p.life <= 0) this.fx.splice(i, 1);
+            });
+            ctx.globalAlpha = 1;
+        },
+
+        gameLoop: function() {
+            if(this.state !== 'WIN' && !this.state.includes('PAUSE')) {
+                this.draw();
+                if(this.state === 'LEVEL1' && this.score >= 10) {
+                    this.state = 'PAUSE_UI';
+                    canvas.style.pointerEvents = 'none'; // Desactiva toques para no estorbar al botón
+                    document.getElementById('scr-pause').classList.remove('hidden');
+                    document.getElementById('hud').style.opacity = '0';
+                }
+                if(this.state === 'LEVEL2') {
+                    this.yards -= 0.12;
+                    document.getElementById('h-sub').innerText = `A TU CUMPLE: ${Math.max(0, Math.ceil(this.yards))} YDS`;
+                    if(this.yards <= 0) {
+                        this.state = 'WIN';
+                        canvas.style.pointerEvents = 'none';
+                        document.getElementById('scr-win').classList.remove('hidden');
+                        document.getElementById('hud').style.opacity = '0';
+                    }
+                }
+            }
+            requestAnimationFrame(() => this.gameLoop());
+        }
+    };
+
+    // SOLUCIÓN DE COMPATIBILIDAD: Listeners directos al final
+    document.getElementById('btn-login').addEventListener('click', function() {
+        window.engine.validate();
+    });
+    document.getElementById('btn-sprint').addEventListener('click', function() {
+        window.engine.startSprint();
+    });
+</script>
+</body>
+</html>
